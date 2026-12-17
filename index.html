@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<!--
+  ProyectorLab — Reserva de proyectores
+  App de una sola página, sin frameworks ni backend. Abrir directamente en el navegador (file://).
+-->
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ProyectorLab — Reserva de proyectores</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <!-- Aviso que aparece solo si el navegador bloquea localStorage -->
+  <p id="aviso-persistencia" class="aviso" role="status" hidden>
+    Este navegador no permite guardar datos locales: las reservas se perderán al cerrar la página.
+  </p>
+
+  <header class="barra" id="barra-app" hidden>
+    <div class="barra-marca">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h14a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zm16 3l4-2v8l-4-2zm-13 8v3H4v-3m4 3h4"/></svg>
+      <span class="barra-titulo">ProyectorLab</span>
+    </div>
+    <div class="barra-usuario">
+      <span id="usuario-correo" class="usuario-correo"></span>
+      <button type="button" id="btn-salir" class="btn btn-ghost">Cerrar sesión</button>
+    </div>
+  </header>
+
+  <main class="contenedor">
+
+    <!-- ============ 1. LOGIN ============ -->
+    <section id="pantalla-login" class="pantalla pantalla-login">
+      <div class="tarjeta-login">
+        <h1 class="logo-titulo">ProyectorLab</h1>
+        <p class="subtitulo">Reserva de proyectores · Escuela</p>
+
+        <form id="form-login" novalidate>
+          <div class="campo">
+            <label for="correo">Correo institucional</label>
+            <input id="correo" name="correo" type="email" inputmode="email" autocomplete="off"
+                   placeholder="nombre.apellido@escuela.edu.mx" aria-describedby="error-login" required>
+            <p id="error-login" class="msg-error" role="alert" hidden></p>
+          </div>
+          <button type="submit" class="btn btn-primario btn-bloque">Ingresar</button>
+        </form>
+
+        <p class="hint">Solo se aceptan correos con dominio institucional (@escuela.edu.mx). Cualquier correo válido se considera rol de maestro.</p>
+      </div>
+    </section>
+
+    <!-- ============ 2. INICIO ============ -->
+    <section id="pantalla-inicio" class="pantalla" hidden>
+      <div class="encabezado">
+        <div>
+          <h2>Proyectores del plantel</h2>
+          <p id="resumen-inicio" class="subtitulo">—</p>
+        </div>
+      </div>
+      <div id="lista-proyectores" class="rejilla-proyectores"></div>
+    </section>
+
+    <!-- ============ 3. FICHA + FORMULARIO ============ -->
+    <section id="pantalla-ficha" class="pantalla" hidden>
+      <button type="button" id="btn-volver" class="btn btn-ghost btn-volver">← Volver al listado</button>
+
+      <!-- La ficha se pinta desde vistas.js / ui.js -->
+      <div id="ficha-contenido"></div>
+
+      <section class="tarjeta tarjeta-formulario" aria-labelledby="titulo-reserva">
+        <h2 id="titulo-reserva">Reservar este proyector</h2>
+        <p class="hint">Horario permitido: <strong>07:00 a 19:00</strong>. La reserva es para hoy. No se permiten horarios encimados.</p>
+
+        <p id="exito-reserva" class="msg msg-ok" role="status" hidden></p>
+
+        <form id="form-reserva" novalidate>
+          <div class="rejilla-campos">
+            <div class="campo">
+              <label for="matricula">Matrícula del maestro</label>
+              <input id="matricula" name="matricula" type="text" inputmode="text" autocomplete="off"
+                     maxlength="12" aria-describedby="error-matricula" required>
+              <p id="error-matricula" class="msg-error" hidden></p>
+            </div>
+            <div class="campo">
+              <label for="maestro">Nombre del maestro responsable</label>
+              <input id="maestro" name="maestro" type="text" autocomplete="off"
+                     maxlength="80" aria-describedby="error-maestro" required>
+              <p id="error-maestro" class="msg-error" hidden></p>
+            </div>
+            <div class="campo">
+              <label for="salon">Salón</label>
+              <input id="salon" name="salon" type="text" autocomplete="off"
+                     maxlength="40" aria-describedby="error-salon" required>
+              <p id="error-salon" class="msg-error" hidden></p>
+            </div>
+            <div class="campo">
+              <label for="inicio">Hora de inicio</label>
+              <!-- Las opciones se generan en ui.js: 07:00 a 18:45 en pasos de 15 min -->
+              <select id="inicio" name="inicio" aria-describedby="error-inicio" required></select>
+              <p id="error-inicio" class="msg-error" hidden></p>
+            </div>
+            <div class="campo">
+              <label for="fin">Hora de fin</label>
+              <!-- Las opciones se generan en ui.js: 07:15 a 19:00 en pasos de 15 min -->
+              <select id="fin" name="fin" aria-describedby="error-fin" required></select>
+              <p id="error-fin" class="msg-error" hidden></p>
+            </div>
+          </div>
+
+          <p id="error-horario" class="msg-error msg-general" role="alert" hidden></p>
+
+          <div class="acciones-formulario">
+            <button type="submit" id="btn-guardar" class="btn btn-primario">Confirmar reserva</button>
+            <button type="reset" id="btn-limpiar" class="btn btn-ghost">Limpiar</button>
+          </div>
+        </form>
+      </section>
+    </section>
+
+  </main>
+
+  <footer class="pie">ProyectorLab · Datos guardados solo en este navegador (localStorage).</footer>
+
+  <noscript>
+    <p class="aviso">ProyectorLab necesita JavaScript habilitado para funcionar.</p>
+  </noscript>
+
+  <!-- Scripts clásicos (no ES modules) para que funcionen con file:// -->
+  <script defer src="js/config.js"></script>
+  <script defer src="js/logic.js"></script>
+  <script defer src="js/storage.js"></script>
+  <script defer src="js/vistas.js"></script>
+  <script defer src="js/ui.js"></script>
+</body>
+</html>
+</content>

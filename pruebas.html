@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<!--
+  ProyectorLab — pruebas.html
+  Banco de pruebas de la lógica de dominio (logic.js). No necesita Node ni build:
+  abre este archivo en el navegador y revisa el resultado.
+-->
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ProyectorLab — Pruebas de lógica</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 780px; padding: 0 1rem; line-height: 1.45; color: #17211f; }
+    h1 { font-size: 1.3rem; }
+    ul { list-style: none; padding: 0; }
+    li { padding: .4rem .6rem; margin-bottom: .3rem; border-radius: 6px; font-size: .92rem; }
+    .ok { background: #e6f6ec; color: #16592f; }
+    .fallo { background: #fde7e5; color: #9b1c1c; }
+    #resumen { font-weight: 700; margin-top: 1.2rem; }
+  </style>
+</head>
+<body>
+  <h1>ProyectorLab — Pruebas de lógica</h1>
+  <ul id="resultados"></ul>
+  <p id="resumen">Ejecutando…</p>
+
+  <script src="js/config.js"></script>
+  <script src="js/logic.js"></script>
+  <script src="js/storage.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      var L = window.PL.logic;
+      var lista = document.getElementById('resultados');
+      var total = 0;
+      var fallos = 0;
+
+      function ok(condicion, mensaje) {
+        if (!condicion) throw new Error(mensaje || 'condición falsa');
+      }
+
+      function igual(real, esperado, mensaje) {
+        if (real !== esperado) {
+          throw new Error((mensaje || '') + ' → esperado ' + JSON.stringify(esperado) +
+            ', recibido ' + JSON.stringify(real));
+        }
+      }
+
+      function prueba(nombre, fn) {
+        total += 1;
+        var item = document.createElement('li');
+        try {
+          fn();
+          item.className = 'ok';
+          item.textContent = 'OK  ·  ' + nombre;
+        } catch (e) {
+          fallos += 1;
+          item.className = 'fallo';
+          item.textContent = 'FALLO  ·  ' + nombre + ': ' + e.message;
+        }
+        lista.appendChild(item);
+      }
+
+      // ---- Correo institucional ----
+      prueba('acepta correo @escuela.edu.mx', function () {
+        ok(L.esCorreoInstitucional('juan.perez@escuela.edu.mx'));
+        ok(L.esCorreoInstitucional('  ANA_1@ESCUELA.EDU.MX  '), 'trim + mayúsculas');
+        ok(L.esCorreoInstitucional('prof+mate@escuela.edu.mx'));
+      });
+
+      prueba('rechaza correos ajenos o mal formados', function () {
+        ok(!L.esCorreoInstitucional('juan@gmail.com'));
+        ok(!L.esCorreoInstitucional('juan@escuela.com'));
+        ok(!L.esCorreoInstitucional('juan@escuela.edu.mx.fake'));
+        ok(!L.esCorreoInstitucional('@escuela.edu.mx'));
+        ok(!L.esCorreoInstitucional('juan@@escuela.edu.mx'));
+        ok(!L.esCorreoInstitucional('juan apellido@escuela.edu.mx'));
+        ok(!L.esCorreoInstitucional(''));
+        ok(!L.esCorreoInstitucional(null));
+      });
+
+      // ---- Horas ----
+      prueba('horaAMinutos / minutosAHora', function () {
+        igual(L.horaAMinutos('07:00'), 420);
+        igual(L.horaAMinutos('19:00'), 1140);
+        igual(L.horaAMinutos('7:05'), 425);
+        igual(L.horaAMinutos('24:00'), null);
+        igual(L.horaAMinutos('12:60'), null);
+        igual(L.horaAMinutos('abc'), null);
+        igual(L.minutosAHora(570), '09:30');
+        igual(L.minutosAHora(0), '00:00');
+      });
+
+      // ---- Solapamiento ----
+      prueba('seSolapan: bordes tocados no cuentan', function () {
+        ok(!L.seSolapan(540, 600, 600, 660), '09-10 y 10-11 no chocan');
+        ok(!L.seSolapan(600, 660, 540, 600), '10-11 y 09-10 no chocan');
+        ok(!L.seSolapan(540, 600, 660, 720), 'separados');
+      });
+
+      prueba('seSolapan: cruces parciales y exactos', function () {
+        ok(L.seSolapan(540, 600, 570, 630), 'cruce parcial');
+        ok(L.seSolapan(540, 660, 600, 720), 'uno contiene el inicio del otro');
+        ok(L.seSolapan(540, 600, 540, 600), 'mismo rango');
+        ok(L.seSolapan(540, 720, 570, 600), 'uno contiene al otro');
+      });
+
+      // ---- Validación de reservas ----
+      var datosBase = {
+        matricula: '20231234',
+        maestro: 'Juan Pérez',
+        salon: 'Aula 12',
+        inicio: '09:00',
+        fin: '11:00'
+      };
+
+      function conCambios(cambios) {
+        var copia = {};
+        Object.keys(datosBase).forEach(function (k) { copia[k] = datosBase[k]; });
+        Object.keys(cambios || {}).forEach(function (k) { copia[k] = cambios[k]; });
+        return copia;
+      }
+
+      var reservaExistente = {
+        id: 'res-1',
+        proyectorId: 'proy-a',
+        fecha: '2026-12-17',
+        inicio: '10:00',
+        fin: '12:00',
+        matricula: '20239999',
+        maestro: 'Ana Ruiz',
+        salon: 'Aula 5'
+      };
+
+      prueba('reserva válida sin conflictos', function () {
+        var r = L.validarReserva(conCambios({ inicio: '12:00', fin: '13:00' }), [reservaExistente], 'proy-a', '2026-12-17');
+        ok(r.ok, 'debería ser válida');
+        igual(r.errores.length, 0);
+      });
+
+      prueba('acepta límites del horario 07:00 y 19:00', function () {
+        ok(L.validarReserva(conCambios({ inicio: '07:00', fin: '08:00' }), [], 'proy-a', '2026-12-17').ok);
+        ok(L.validarReserva(conCambios({ inicio: '18:00', fin: '19:00' }), [], 'proy-a', '2026-12-17').ok);
+      });
+
+      prueba('rechaza reservas fuera de 07:00–19:00', function () {
+        var r1 = L.validarReserva(conCambios({ inicio: '06:45', fin: '08:00' }), [], 'proy-a', '2026-12-17');
+        ok(!r1.ok);
+        ok(r1.errores.some(function (e) { return e.campo === 'horario'; }));
+
+        var r2 = L.validarReserva(conCambios({ inicio: '18:00', fin: '19:30' }), [], 'proy-a', '2026-12-17');
+        ok(!r2.ok);
+        ok(r2.errores.some(function (e) { return e.campo === 'horario'; }));
+      });
+
+      prueba('rechaza fin <= inicio', function () {
+        ok(!L.validarReserva(conCambios({ inicio: '10:00', fin: '10:00' }), [], 'proy-a', '2026-12-17').ok);
+        ok(!L.validarReserva(conCambios({ inicio: '11:00', fin: '09:00' }), [], 'proy-a', '2026-12-17').ok);
+      });
+
+      prueba('recoge todos los errores de campos vacíos', function () {
+        var r = L.validarReserva({ matricula: '', maestro: '', salon: '', inicio: '', fin: '' }, [], 'proy-a', '2026-12-17');
+        ok(!r.ok);
+        ok(r.errores.length >= 5, 'debería reportar 5 errores, reportó ' + r.errores.length);
+      });
+
+      prueba('rechaza solapamiento parcial con reserva existente', function () {
+        var r = L.validarReserva(conCambios({ inicio: '11:00', fin: '13:00' }), [reservaExistente], 'proy-a', '2026-12-17');
+        ok(!r.ok);
+        ok(r.errores.some(function (e) { return e.campo === 'horario' && /ya está reservado/.test(e.mensaje); }));
+      });
+
+      prueba('rechaza solapamiento total (mismo rango)', function () {
+        var r = L.validarReserva(conCambios({ inicio: '10:00', fin: '12:00' }), [reservaExistente], 'proy-a', '2026-12-17');
+        ok(!r.ok);
+      });
+
+      prueba('permite reservar en borde contiguo a una existente', function () {
+        ok(L.validarReserva(conCambios({ inicio: '09:00', fin: '10:00' }), [reservaExistente], 'proy-a', '2026-12-17').ok);
+        ok(L.validarReserva(conCambios({ inicio: '12:00', fin: '13:00' }), [reservaExistente], 'proy-a', '2026-12-17').ok);
+      });
+
+      prueba('no bloquea por otro proyector u otra fecha', function () {
+        ok(L.validarReserva(conCambios({ inicio: '10:30', fin: '11:30' }), [reservaExistente], 'proy-b', '2026-12-17').ok);
+        ok(L.validarReserva(conCambios({ inicio: '10:30', fin: '11:30' }), [reservaExistente], 'proy-a', '2026-12-18').ok);
+      });
+
+      prueba('estadoProyector: en uso dentro del rango, disponible fuera', function () {
+        var enUso = L.estadoProyector('proy-a', [reservaExistente], '2026-12-17', 10 * 60);
+        igual(enUso.estado, 'en-uso');
+        igual(enUso.reservaActual.id, 'res-1');
+
+        igual(L.estadoProyector('proy-a', [reservaExistente], '2026-12-17', 12 * 60).estado, 'disponible', 'al terminar ya no está en uso');
+        igual(L.estadoProyector('proy-a', [reservaExistente], '2026-12-17', 9 * 60).estado, 'disponible', 'antes de empezar');
+        igual(L.estadoProyector('proy-a', [reservaExistente], '2026-12-18', 10 * 60).estado, 'disponible', 'otro día');
+        igual(L.estadoProyector('proy-b', [reservaExistente], '2026-12-17', 10 * 60).estado, 'disponible', 'otro proyector');
+      });
+
+      prueba('depurarReservas elimina días anteriores', function () {
+        var ayer = { id: 'res-0', proyectorId: 'proy-a', fecha: '2026-12-16', inicio: '09:00', fin: '10:00', matricula: '20230000', maestro: 'X X', salon: 'A' };
+        var hoy = { id: 'res-1', proyectorId: 'proy-a', fecha: '2026-12-17', inicio: '09:00', fin: '10:00', matricula: '20230001', maestro: 'Y Y', salon: 'B' };
+        var manana = { id: 'res-2', proyectorId: 'proy-a', fecha: '2026-12-18', inicio: '09:00', fin: '10:00', matricula: '20230002', maestro: 'Z Z', salon: 'C' };
+        var limpias = L.depurarReservas([ayer, hoy, manana], '2026-12-17');
+        igual(limpias.length, 2);
+        ok(limpias.every(function (r) { return r.fecha >= '2026-12-17'; }));
+      });
+
+      prueba('formatearRango y ordenarPorInicio', function () {
+        igual(L.formatearRango('09:00', '11:00'), '09:00 – 11:00');
+        var ordenadas = L.ordenarPorInicio([
+          { inicio: '12:00', fin: '13:00' },
+          { inicio: '08:00', fin: '09:00' },
+          { inicio: '10:00', fin: '11:00' }
+        ]);
+        igual(ordenadas[0].inicio, '08:00');
+        igual(ordenadas[2].inicio, '12:00');
+      });
+
+      // ---- Horas de los selectores ----
+      prueba('opcionesDeHora genera 07:00–18:45 para inicio y 07:15–19:00 para fin', function () {
+        var C = window.PL.config;
+        var inicio = L.opcionesDeHora(C.HORA_MIN, C.HORA_MAX - C.PASO_MINUTOS, C.PASO_MINUTOS);
+        var fin = L.opcionesDeHora(C.HORA_MIN + C.PASO_MINUTOS, C.HORA_MAX, C.PASO_MINUTOS);
+
+        igual(inicio.length, 48);
+        igual(inicio[0], '07:00');
+        igual(inicio[inicio.length - 1], '18:45');
+        igual(fin.length, 48);
+        igual(fin[0], '07:15');
+        igual(fin[fin.length - 1], '19:00');
+
+        ok(inicio.every(function (h) { var m = L.horaAMinutos(h); return m >= C.HORA_MIN && m < C.HORA_MAX; }));
+        ok(fin.every(function (h) { var m = L.horaAMinutos(h); return m > C.HORA_MIN && m <= C.HORA_MAX; }));
+      });
+
+      // ---- Persistencia (con respaldo de lo que ya haya en localStorage) ----
+      prueba('storage: agregar, deduplicar y depurar reservas', function () {
+        var S = window.PL.storage;
+        var C = window.PL.config;
+        var respaldo = null;
+        var habia = false;
+        if (S.hayPersistencia()) {
+          respaldo = window.localStorage.getItem(C.CLAVES.reservas);
+          habia = respaldo !== null;
+        }
+        try {
+          S.guardarReservas([]);
+          var hoy = { id: 'res-a', proyectorId: 'proy-a', fecha: '2026-12-17', inicio: '09:00', fin: '10:00', matricula: '20230001', maestro: 'Ana Ruiz', salon: 'Aula 1' };
+          var ayer = { id: 'res-b', proyectorId: 'proy-a', fecha: '2026-12-16', inicio: '11:00', fin: '12:00', matricula: '20230002', maestro: 'Luis Paz', salon: 'Aula 2' };
+
+          S.agregarReserva(hoy);
+          S.agregarReserva(hoy); // mismo id: no debe duplicarse
+          igual(S.leerReservas().length, 1, 'dedupe por id');
+
+          S.agregarReserva(ayer);
+          igual(S.leerReservas().length, 2);
+
+          var limpias = S.depurarPorFecha('2026-12-17');
+          igual(limpias.length, 1, 'se elimina la de ayer');
+          igual(limpias[0].id, 'res-a');
+          igual(S.leerReservas().length, 1, 'la purga se persiste');
+        } finally {
+          if (S.hayPersistencia()) {
+            if (habia) window.localStorage.setItem(C.CLAVES.reservas, respaldo);
+            else window.localStorage.removeItem(C.CLAVES.reservas);
+          }
+        }
+      });
+
+      prueba('storage: sesión se guarda, se lee y se cierra', function () {
+        var S = window.PL.storage;
+        var C = window.PL.config;
+        var respaldo = null;
+        var habia = false;
+        if (S.hayPersistencia()) {
+          respaldo = window.localStorage.getItem(C.CLAVES.sesion);
+          habia = respaldo !== null;
+        }
+        try {
+          S.cerrarSesion();
+          igual(S.leerSesion(), null);
+          S.guardarSesion({ correo: 'ana.ruiz@escuela.edu.mx', rol: 'maestro', inicioSesion: new Date().toISOString() });
+          var leida = S.leerSesion();
+          ok(leida && leida.correo === 'ana.ruiz@escuela.edu.mx', 'sesión guardada');
+          S.cerrarSesion();
+          igual(S.leerSesion(), null, 'sesión cerrada');
+        } finally {
+          if (S.hayPersistencia()) {
+            if (habia) window.localStorage.setItem(C.CLAVES.sesion, respaldo);
+            else window.localStorage.removeItem(C.CLAVES.sesion);
+          }
+        }
+      });
+
+      prueba('storage: tolera JSON corrupto en localStorage y descarta datos inválidos', function () {
+        var S = window.PL.storage;
+        var C = window.PL.config;
+        if (!S.hayPersistencia()) return; // sin localStorage no hay archivo corrupto que probar
+        var respaldo = window.localStorage.getItem(C.CLAVES.reservas);
+        var habia = respaldo !== null;
+        try {
+          window.localStorage.setItem(C.CLAVES.reservas, '{no es json');
+          igual(S.leerReservas().length, 0, 'json corrupto se descarta');
+          window.localStorage.setItem(C.CLAVES.reservas, JSON.stringify([{ id: 'x' }, 'basura', null]));
+          igual(S.leerReservas().length, 0, 'entradas inválidas se filtran');
+        } finally {
+          if (habia) window.localStorage.setItem(C.CLAVES.reservas, respaldo);
+          else window.localStorage.removeItem(C.CLAVES.reservas);
+        }
+      });
+
+      document.getElementById('resumen').textContent =
+        fallos === 0
+          ? 'Todas las pruebas pasaron (' + total + '/' + total + ').'
+          : fallos + ' de ' + total + ' pruebas fallaron.';
+      document.getElementById('resumen').style.color = fallos === 0 ? '#16592f' : '#9b1c1c';
+    })();
+  </script>
+</body>
+</html>
